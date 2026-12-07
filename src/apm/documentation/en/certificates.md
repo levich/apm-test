@@ -2,6 +2,10 @@
 
 Upload custom PEM/key material or create a managed ACME certificate. DNS-01 requires a DNS profile first. Routes reference certificates by ID. Creation, upload and manual reissuance require an administrator.
 
+![Certificate list and PEM upload actions](../../static/screenshots/en/certificates.png)
+
+The example certificate has no PEM material, so its status does not establish HTTPS readiness. Use Upload in the certificate row to provide the files. See [Proxy hosts](proxy-hosts.md) for an example of requesting a certificate with DNS-01.
+
 ## Settings
 
 ### `name`

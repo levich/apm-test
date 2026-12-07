@@ -61,6 +61,9 @@ def test_guide_credentials_links_and_rendering(language):
         for target in re.findall(r"\]\(([a-z-]+)\.md(?:#[\w.-]+)?\)", source):
             assert target in section_names(), (section, target)
             assert f"/ui/documentation/{target}" in html
+        for image in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", source):
+            assert (ROOT / language / image).is_file(), (section, image)
+            assert f'src="{image.removeprefix("../..")}"' in html
     for section, keys in {
         "dns-profiles": [
             "username",
@@ -107,6 +110,23 @@ def test_documentation_requires_login(client):
     response = client.get("/ui/documentation", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/login"
+
+
+@pytest.mark.parametrize("language", ["ru", "en"])
+def test_documentation_screenshots_are_served_offline(admin, language):
+    admin.cookies.set("apm_language", language)
+    for section in ("dashboard", "proxy-hosts", "sites", "certificates", "documentation"):
+        response = admin.get("/ui/documentation/" + section)
+        assert response.status_code == 200
+        article = re.search(r"<article\b.*?</article>", response.text, re.DOTALL).group()
+        images = re.findall(r'<img src="([^"]+)"', article)
+        assert images, section
+        for source in images:
+            assert source.startswith(f"/static/screenshots/{language}/")
+            image = admin.get(source)
+            assert image.status_code == 200
+            assert image.headers["content-type"] == "image/png"
+            assert image.content.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_operations_share_context_translations_and_technical_details(admin):

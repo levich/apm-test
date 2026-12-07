@@ -37,6 +37,10 @@ def guide(section, language):
                     href = child.attrGet("href") or ""
                     if re.fullmatch(r"[a-z-]+\.md(?:#[\w.-]+)?", href):
                         child.attrSet("href", "/ui/documentation/" + href.replace(".md", "", 1))
+                if child.type == "image":
+                    src = child.attrGet("src") or ""
+                    if re.fullmatch(r"\.\./\.\./static/screenshots/(?:ru|en)/[a-z-]+\.png", src):
+                        child.attrSet("src", src.removeprefix("../.."))
     return parser.renderer.render(tokens, parser.options, {}), source.splitlines()[0].removeprefix("# ")
 
 

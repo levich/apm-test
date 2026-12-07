@@ -2,6 +2,12 @@
 
 Static sites and PHP through existing FPM. Create a directory under APM_DATA_DIR/sites, deploy files and configure domains/root_id. The form neither uploads files nor starts FPM. Administrator-managed.
 
+## Site creation form
+
+This static site example uses `www.example.com`, the `company` directory and no PHP-FPM address. For PHP, enter the address of an existing FPM service in the corresponding field.
+
+![Static site creation form](../../static/screenshots/en/sites.png)
+
 ## Settings
 
 ### `name`

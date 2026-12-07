@@ -2,6 +2,8 @@
 
 Start with installation and system settings, then create routes and check Operations. Each article covers purpose, permissions, settings and current implementation limits.
 
+UI screenshots: [dashboard and mobile theme](dashboard.md), [host creation, SSL and field help](proxy-hosts.md), [static sites / PHP](sites.md), [certificates](certificates.md), [packaged guide](documentation.md). Screenshots show an example instance without Angie or a worker.
+
 ## Sections
 
 - [Access lists](access-lists.md)

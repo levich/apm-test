@@ -2,6 +2,24 @@
 
 HTTP(S) and gRPC application routes. Prepare backends/upstreams and policies, enter domains, then SSL and locations. Saving queues an apply; confirm its outcome in Operations. Administrators and operators can manage routes; operators cannot change administrative policies.
 
+## Interface
+
+The list shows domains, backends, availability checks, SSL and certificate status. Backend availability is unknown on this example instance without a worker.
+
+![Proxy hosts with example domains](../../static/screenshots/en/proxy-hosts.png)
+
+Click Create and fill in the Details tab: name, domains, application protocol, address and port.
+
+![Details tab when creating a proxy host](../../static/screenshots/en/create-host.png)
+
+Use the SSL tab to request a new certificate. This example selects DNS-01 and an existing DNS profile; issuance only starts after saving.
+
+![DNS-01 settings on the SSL tab](../../static/screenshots/en/proxy-ssl.png)
+
+The “?” button next to a field opens help with examples and a link to the corresponding guide setting.
+
+![Help for the backend address field](../../static/screenshots/en/proxy-help.png)
+
 ## Settings
 
 ### `name`
