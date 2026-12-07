@@ -6,6 +6,7 @@ UI screenshots: [dashboard and mobile theme](dashboard.md), [host creation, SSL 
 
 ## Sections
 
+- [Request check order and certificate sign-in](request-checks.md)
 - [IP access diagnostics](diagnostics.md)
 
 - [Access lists](access-lists.md)

@@ -1,5 +1,7 @@
 # Proxy hosts
 
+See [check stages and diagram](request-checks.md) for TLS/mTLS, ACL, external authentication and CrowdSec/AppSec order. Certificate forwarding and certificate sign-in are configured in the [external authentication profile](auth-providers.md); select the client CA on the HTTPS host.
+
 HTTP(S) and gRPC application routes. Prepare backends/upstreams and policies, enter domains, then SSL and locations. Saving queues an apply; confirm its outcome in Operations. Administrators and operators can manage routes; operators cannot change administrative policies.
 
 ## Interface

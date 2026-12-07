@@ -4,6 +4,33 @@ External auth_request services. Deploy a compatible service, enter its origin an
 
 ## Settings
 
+### `pass_client_certificate`
+
+<!-- setting:pass_client_certificate -->
+Forward the client certificate and verification result to the authentication service using the headers below. Disabled by default (`false`). Angie derives values from its TLS connection, replacing client-supplied HTTP headers. When disabled, all listed headers are removed. These headers are also cleared when proxying to the application. For Authentik, this option also applies to outpost start/callback requests.
+
+| Header | Angie value |
+| --- | --- |
+| `X-SSL-Client-Cert` | `$ssl_client_escaped_cert`: URL-encoded PEM; the service must decode it |
+| `X-SSL-Client-Verify` | `$ssl_client_verify`: SUCCESS, NONE or a verification error; may be empty on HTTP |
+| `X-SSL-Client-Subject-DN` | `$ssl_client_s_dn` |
+| `X-SSL-Client-Issuer-DN` | `$ssl_client_i_dn` |
+| `X-SSL-Client-Serial` | `$ssl_client_serial` |
+| `X-SSL-Client-Fingerprint` | `$ssl_client_fingerprint`: SHA-1 fingerprint for matching and diagnostics |
+
+Select a client CA on the HTTPS host so Angie requests certificates. No client private key is forwarded. This forwards data; it neither authenticates Angie to the provider with mTLS nor automatically signs a user in. The service must support these headers and enforce its own authorization policy. With verify=on, a missing certificate is rejected before the service; with optional, no certificate produces NONE and empty certificate data. Legacy profiles default to false.
+
+### `client_certificate_bypass`
+
+<!-- setting:client_certificate_bypass -->
+Allow sign-in with a valid client certificate: when `$ssl_client_verify = SUCCESS`, the internal auth_request returns 204 without contacting the provider. Without a certificate, normal external authentication applies; its 401 redirects to external sign-in when redirect_login is enabled. Invalid, expired or certificates revoked by an uploaded CRL are rejected earlier. Disabled by default (`false`), including legacy profiles.
+
+Every host/path using this profile requires HTTPS, HTTP → HTTPS (`force_ssl`), a selected client CA with `verify=optional`, and effective `satisfy=all` (taken from the first ACL). Incompatible combinations are rejected during configuration generation, preserving the previous active version. Saving a profile alone does not establish that it has been applied to a host.
+
+Bypass replaces only the external service call: IP ACL, Basic Auth, geography, limits and CrowdSec/AppSec remain. A local 204 does not create identity headers or an external session cookie. If the application needs provider identity, use pass_client_certificate without bypass. With both options enabled, a valid certificate skips the external call, so the service does not receive it in that auth_request.
+
+Both options apply to the entire profile, including locations inheriting it from the host. Setup and diagram: [Request check order](request-checks.md). See [Angie SSL](https://en.angie.software/angie/docs/configuration/modules/http/http_ssl/) for certificate variables/encoding and [Auth Request](https://en.angie.software/angie/docs/configuration/modules/http/http_auth_request/) for 2xx/401/403 handling.
+
 ### `name`
 
 <!-- setting:name -->

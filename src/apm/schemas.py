@@ -258,6 +258,14 @@ class AuthProvider(Strict):
     signin_url: str = ""
     authentik_mode: Literal["single_application", "domain_level"] = "single_application"
     redirect_login: bool = True
+    pass_client_certificate: bool = Field(default=False, description=(
+        "Forward TLS-derived X-SSL-Client-* headers, including the URL-encoded PEM certificate, "
+        "to the authentication service; client-supplied values are replaced."
+    ))
+    client_certificate_bypass: bool = Field(default=False, description=(
+        "A verified client certificate skips only external authentication. Requires HTTPS, force_ssl, "
+        "a client CA with verify=optional and effective satisfy=all; absent certificates use external sign-in."
+    ))
     identity_headers: list[
         Literal[
             "Remote-User",

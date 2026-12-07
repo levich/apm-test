@@ -2,6 +2,8 @@
 
 Client CAs for mutual TLS. Create a profile, upload CA PEM and optional CRL, then select it on an SSL host. Requires a real CA; invalid signatures or expired CRLs are rejected. Administrator-only.
 
+Use `verify=on` with a normal external authentication profile for “certificate, then external sign-in”. For “valid certificate or external sign-in”, use `verify=optional` and enable the provider's `client_certificate_bypass`. Optional alone does not skip external sign-in. `pass_client_certificate` forwards the certificate when the external call runs. See [check order and diagram](request-checks.md), [authentication options](auth-providers.md) and [Angie SSL](https://en.angie.software/angie/docs/configuration/modules/http/http_ssl/).
+
 ## Settings
 
 ### `name`

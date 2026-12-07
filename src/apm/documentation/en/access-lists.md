@@ -61,7 +61,7 @@ Example: `["alice"]`.
 ### `satisfy`
 
 <!-- setting:satisfy -->
-all requires both the IP rules and Basic Auth checks to pass; any permits access when either check passes. Only configured checks participate. When multiple lists are linked, the first list supplies satisfy.
+all requires both the IP rules and Basic Auth checks to pass, plus external authentication and CrowdSec/AppSec when configured. any can skip later access handlers after an IP or credential allow. Only configured checks participate. The first list supplies satisfy. client_certificate_bypass requires all: a certificate replaces only external sign-in. See [check order and diagram](request-checks.md) and [Angie satisfy](https://en.angie.software/angie/docs/configuration/modules/http/#satisfy).
 
 Format: `string`. Default: `"all"`. Constraints: all / any.
 

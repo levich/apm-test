@@ -153,6 +153,45 @@ def check_authentik_editor(page, args):
     expect(signin).to_be_visible()
     assert signin.get_attribute("required") is not None
     page.locator("#editor-cancel").click()
+    # Certificate options must have localized help and survive a save/edit cycle.
+    for language in ("en", "ru"):
+        if page.locator("html").get_attribute("lang") != language:
+            page.locator("#language-switch").click()
+        page.locator("#create").click()
+        page.locator("#editor-name").fill("Certificate auth " + language)
+        page.locator('[data-field="provider"] select').select_option("authentik")
+        page.locator('[data-field="url"] input').fill("https://auth.example.test")
+        for key in ("pass_client_certificate", "client_certificate_bypass"):
+            field = page.locator(f'[data-field="{key}"]')
+            expected_label = ({"pass_client_certificate": "Передавать клиентский сертификат",
+                               "client_certificate_bypass": "Вход по клиентскому сертификату"} if language == "ru"
+                              else {"pass_client_certificate": "Forward client certificate",
+                                    "client_certificate_bypass": "Allow sign-in with a client certificate"})
+            expect(field.locator("label")).to_have_text(expected_label[key])
+            expect(field.locator('input[type="checkbox"]')).not_to_be_checked()
+            field.locator(".field-help-button").click()
+            popup = field.locator(".field-help-popup")
+            expect(popup).to_be_visible()
+            assert ("TLS" if key == "pass_client_certificate" else "optional") in popup.inner_text()
+            page.keyboard.press("Escape")
+            field.locator('input[type="checkbox"]').check()
+        page.screenshot(path=str(args.output / f"certificate-auth-{language}.png"), full_page=True)
+        page.locator("#editor-save").click()
+        page.wait_for_selector("dialog[open]", state="hidden")
+        row = page.locator("tr").filter(has=page.get_by_text("Certificate auth " + language, exact=True))
+        row.get_by_role("button", name="Edit" if language == "en" else "Изменить", exact=True).click()
+        page.wait_for_selector("dialog[open]")
+        for key in ("pass_client_certificate", "client_certificate_bypass"):
+            expect(page.locator(f'[data-field="{key}"] input[type="checkbox"]')).to_be_checked()
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(path=str(args.output / f"certificate-auth-{language}-mobile.png"), full_page=True)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.locator("#editor-cancel").click()
+        page.goto(args.url + "/ui/documentation/request-checks")
+        expect(page.locator(".guide-article pre")).to_contain_text("auth_request")
+        assert page.locator('.guide-article a[href*="angie.software"]').count() >= 8
+        page.goto(args.url + "/ui/auth-providers")
 
 
 def check_logs(page, args):
@@ -788,7 +827,7 @@ def main():
         assert not errors, errors
         assert not network, network
         print(
-            "Browser checks passed: active configuration files/selection/refresh/rollback/escaping, safety countdown/confirmation/rollback, required checks and route identity, Angie access/error logs, search/filters/pagination/auto refresh, proxy links/availability, backend TLS verification/SNI persistence, locations, HTTP/DNS certificates, forced reissue/deduplication, PEM upload/validity dates, GeoIP sources/MMDB uploads, IP access diagnostics/active snapshots/exact log evidence, operation messages, ACL help, packaged RU/EN documentation, mobile/dark theme, Escape/focus; no JS/HTTP errors"
+            "Browser checks passed: active configuration files/selection/refresh/rollback/escaping, safety countdown/confirmation/rollback, required checks and route identity, Angie access/error logs, search/filters/pagination/auto refresh, proxy links/availability, backend TLS verification/SNI persistence, locations, HTTP/DNS certificates, forced reissue/deduplication, PEM upload/validity dates, GeoIP sources/MMDB uploads, IP access diagnostics/active snapshots/exact log evidence, operation messages, ACL help, client certificate options/help/persistence, request check diagram, packaged RU/EN documentation, mobile/dark theme, Escape/focus; no JS/HTTP errors"
         )
         browser.close()
 

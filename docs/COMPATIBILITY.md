@@ -12,7 +12,7 @@
 | NP04 | Upstream-группы | Веса, backup/down, round-robin/least_conn/ip_hash, ссылки HTTP/stream | Генерация; нужны сетевая проверка failover и подтверждение стратегий на stream |
 | NP05 | Статика, PHP, индексы | Разрешённый site root, index, autoindex/fancyindex, внешний FPM | Compiler; отсутствует готовый и принятый профиль PHP-FPM |
 | NP06 | ACL host/location | Порядок списков, IP/Basic Auth, satisfy, явное public/replace/inherit | Тесты порядка, хешей, запрета отсутствующих паролей; нужен визуальный итоговый ACL и полная сетевая матрица |
-| NP07 | auth_request | Authelia, Authentik, OAuth2 Proxy, Tinyauth, VoidAuth, Anubis; очищение identity headers | Формы/compiler; нужны реальные сервисы, cookies, исключения и проверки отказов |
+| NP07 | auth_request | Authelia, Authentik, OAuth2 Proxy, Tinyauth, VoidAuth, Anubis; очищение identity headers; передача клиентского сертификата и альтернатива внешнему входу | Изолированный OSS 1.12.4/macOS: cookies Authentik, TLS-заголовки, mTLS fallback, 403/500; полная матрица реальных провайдеров, Linux/PRO и исключений впереди |
 | NP08 | OIDC, MFA | Authlib, явная идентичность, TOTP, recovery, CLI recovery | MFA/recovery и роли проверены; внешние IdP не приняты |
 | NP09 | CrowdSec | Официальная Lua library, LAPI, profile, fail policy | В B с Engine 1.8.2 подтверждены авторизация и обращения bouncer к LAPI, чтение SSH/access logs и работа firewall bouncer; реальный IP-ban и отказы ещё не приняты, обновления данных ограничены CDN |
 | NP10 | AppSec/bot protection | AppSec, observation, CAPTCHA, Anubis auth profile, запрет нечитаемого body | В B подтверждены обнаружение, обычный GET 200 и блокировка HEAD 403 по in-band правилу; CAPTCHA, полная HTTP1.1–3 матрица, большие/streaming тела и отказы впереди; нет готового профиля Anubis |
@@ -20,7 +20,7 @@
 | NP12 | Лимиты, буферизация | rate/conn/body/timeouts, request/response buffering | Генерация; нужны нагрузочные проверки и связь с AppSec |
 | NP13 | Gzip/Brotli/Zstd | Переключатель алгоритма, upstream compression, модули | Gzip доступен; расширенные модули и precompressed files ещё не приняты |
 | NP14 | ACME и свои сертификаты | Запрос HTTP/DNS-сертификата из SSL-вкладки прокси-хоста, Certbot, пять DNS API, CA/EAB/profile, ключи, продление и upload | UI и очередь выпуска проверены в Chromium/pytest; адаптеры — через имитацию API; нужен ACME test server и wildcard у пяти провайдеров |
-| NP15 | mTLS | CA upload, CRL, verify mode/depth, immutable paths | Валидация CA/CRL; сетевые отзывы и identity headers ещё не приняты |
+| NP15 | mTLS | CA upload, CRL, verify mode/depth, immutable paths; pass_client_certificate и client_certificate_bypass | Изолированный OSS 1.12.4, OpenSSL 3.5.9, macOS arm64: обязательный/optional mTLS, истечение, CRL-отзыв, чужой CA, передача PEM/метаданных и защита от HTTP-подмены; Linux/PRO и реальные политики провайдеров ещё не приняты |
 | NP16 | TLS/OCSP | TLS1.2/1.3, ciphers/curves, stapling, Must-Staple | Реальный TLS; OCSP, PQ/гибридные группы и ограничения CA требуют проверки |
 | NP17 | ECH/cert compression | RFC key encoder, DNS confirmation, ротация, global key loading, probes | Формат и приватный ключ проверяются; handshake, auto DNS HTTPS publication, key retirement и расширенный образ ещё не приняты |
 | NP18 | Real IP | Доверенные CIDR, Cloudflare refresh, PROXY listener controls | Compiler; нужен тест подмены адресов и источников PROXY |

@@ -1,5 +1,6 @@
 import ipaddress
 import json
+import time
 from uuid import uuid4
 
 import httpx
@@ -43,6 +44,21 @@ def run(admin, resource_id=None, **changes):
 
 def check_for(host, code):
     return next(check for check in host["checks"] if check["code"] == code)
+
+
+def test_certificate_or_external_auth_remains_conditional_and_explains_optional_ca(admin, config):
+    provider = add(config, "auth-providers", {"provider": "authentik", "url": "https://auth.example.test",
+                                           "client_certificate_bypass": True})
+    ca = add(config, "client-cas", {"verify": "optional", "fingerprint": "b" * 64})
+    cert = add(config, "certificates", {"status": "ready", "fingerprint": "a" * 64,
+                                       "expires_at": int(time.time()) + 86400})
+    host = add(config, "proxy-hosts", {"domains": ["app.example.test"], "auth_provider_id": provider,
+        "client_ca_id": ca, "tls": "certificate", "certificate_id": cert})
+    activate(config)
+    report = run(admin, host)["hosts"][0]
+    assert check_for(report, "certificate_or_external_auth")["status"] == "conditional"
+    assert check_for(report, "client_certificate")["details"]["verify"] == "optional"
+    assert report["status"] == "conditional"
 
 
 def test_uses_applied_snapshot_and_never_promises_access_from_saved_settings(admin, config):

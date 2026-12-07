@@ -121,6 +121,8 @@ const labels = {
   upstream_id: t.upstreams,
   auth_provider_id: t["auth-providers"],
   authentik_mode: t.authentik_mode,
+  pass_client_certificate: t.pass_client_certificate,
+  client_certificate_bypass: t.client_certificate_bypass,
   header_policy_id: t["header-policies"],
   tls_policy_id: t["tls-policies"],
   client_ca_id: t["client-cas"],

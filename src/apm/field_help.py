@@ -11,7 +11,7 @@ PAGES_EN = {
         "action": "allow permits a matching address and deny rejects it. The first matching rule determines the IP decision. Order specific exceptions before broader networks or all.",
         "address": "An IP, a CIDR network such as 192.168.1.0/24 or 2001:db8::/32, or all for every address. Host names are not supported. The client IP is determined by the trusted proxy configuration.",
         "users": "Names of Basic Auth users. New names require passwords in Credentials. Passwords are write-only; adding a name here alone does not create a password. Empty users and rules add no restriction.",
-        "satisfy": "all requires both the IP rules and Basic Auth checks to pass; any permits access when either check passes. Only configured checks participate. When multiple lists are linked, the first list supplies satisfy.",
+        "satisfy": "all requires both the IP rules and Basic Auth checks to pass, plus external authentication and CrowdSec/AppSec when configured. any can skip later access checks after an IP or credential allow. Only configured checks participate. When multiple lists are linked, the first list supplies satisfy. Client certificate sign-in requires all.",
         "pass_auth": "Forward the client's Authorization header to the backend. Disabled by default: APM clears it. Enable only if the application needs these credentials. With multiple lists, the first list supplies this setting.",
     },
     "sites": {
@@ -37,7 +37,7 @@ PAGES_RU = {
         "action": "allow разрешает совпавший адрес, deny запрещает. Решение задаёт первое совпавшее правило. Узкие исключения размещайте выше широких сетей и all.",
         "address": "IP, сеть CIDR, например 192.168.1.0/24 или 2001:db8::/32, либо all для всех адресов. Доменные имена не поддерживаются. IP клиента зависит от настройки доверенных прокси.",
         "users": "Имена пользователей Basic Auth. Для новых имён задайте пароли в «Учётных данных». Сохранённые пароли не показываются; добавление одного имени не создаёт пароль. Пустые пользователи и правила не ограничивают доступ.",
-        "satisfy": "all требует прохождения и IP-проверки, и Basic Auth; any разрешает доступ при успешной любой из проверок. Участвуют только настроенные проверки. При нескольких списках satisfy берётся из первого.",
+        "satisfy": "all требует прохождения IP-проверки, Basic Auth, внешней авторизации и CrowdSec/AppSec, если они настроены. any может пропустить последующие проверки доступа после разрешения по IP или учётным данным. Участвуют только настроенные проверки. При нескольких списках satisfy берётся из первого. Для входа по клиентскому сертификату требуется all.",
         "pass_auth": "Передавать заголовок Authorization клиента приложению. По умолчанию выключено: APM очищает заголовок. Включайте, если приложению нужны эти данные. При нескольких списках значение берётся из первого.",
     },
     "sites": {
@@ -53,6 +53,8 @@ PAGES_RU = {
 }
 
 EN = {
+    "pass_client_certificate": "Send the URL-encoded PEM client certificate and TLS verification, subject, issuer, serial and SHA-1 fingerprint in X-SSL-Client-* headers to the authentication service. Values come from the TLS connection; supplied HTTP headers are replaced. Disabled by default: these headers are removed. A client CA on the HTTPS host is needed to request certificates. This does not sign the user in automatically.",
+    "client_certificate_bypass": "A certificate verified by the host's client CA skips only the external authentication call. Without a certificate, use the normal external sign-in flow. Invalid certificates are rejected. Every host using this profile must have HTTPS, HTTP → HTTPS enabled and a client CA with verify=optional; its effective access lists must use satisfy=all. IP, Basic Auth, geography, limits and CrowdSec/AppSec still apply. No identity headers are created for certificate sign-in.",
     "name": "A name for finding this resource in the panel. For a proxy host, incoming requests are matched by Domain names, not this name.",
     "enabled": "Include this resource in the generated configuration. Disabling keeps its settings in the panel. The change takes effect after saving and a successful apply.",
     "domains": "Host names without a protocol, port or path, one per line. For example: app.example.com. DNS records are configured separately. A wildcard certificate such as *.example.com requires DNS-01 validation.",
@@ -96,6 +98,8 @@ EN = {
 }
 
 RU = {
+    "pass_client_certificate": "Передаёт сервису авторизации PEM-сертификат в URL-кодировке, результат TLS-проверки, subject, issuer, серийный номер и SHA-1-отпечаток в заголовках X-SSL-Client-*. Значения берутся из TLS-соединения и заменяют присланные HTTP-заголовки. По умолчанию выключено: эти заголовки удаляются. Для запроса сертификата выберите клиентский CA у HTTPS-хоста. Автоматический вход эта опция не включает.",
+    "client_certificate_bypass": "Сертификат, проверенный клиентским CA хоста, заменяет только обращение к внешней авторизации. Без сертификата используется обычный внешний вход; недействительный сертификат отклоняется. Для всех хостов с этим профилем нужны HTTPS, HTTP → HTTPS, клиентский CA с verify=optional и satisfy=all в действующих списках доступа. IP, Basic Auth, география, лимиты и CrowdSec/AppSec продолжают действовать. Заголовки идентичности при входе по сертификату не создаются.",
     "name": "Произвольное название для поиска объекта в панели. У прокси-хоста входящие запросы сопоставляются с полем «Доменные имена», а не с этим названием.",
     "enabled": "Включает объект в генерируемую конфигурацию. Выключенный объект сохраняется в панели. Изменение вступает в силу после сохранения и успешного применения.",
     "domains": "Доменные имена без протокола, порта и пути, по одному на строке. Например: app.example.com. DNS-записи настраиваются отдельно. Для сертификата на *.example.com нужна проверка DNS-01.",

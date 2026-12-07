@@ -1,5 +1,7 @@
 # IP access diagnostics
 
+[Request check order and sign-in diagram](request-checks.md) describe actual Angie phases. IP diagnostics does not receive the client's TLS certificate: client_certificate_bypass is reported as conditional “certificate or external authentication”, with the client CA verify mode shown separately. Forwarding a certificate to the service does not itself grant access.
+
 Administrators can open Diagnostics and click “Test IP access”. Enter the client's IPv4/IPv6 address, a host or service, and the request path. Select all hosts for an overview. An optional User-Agent lets the report evaluate that filter. Proxy, redirect, site and TCP/UDP rows include a shortcut to diagnostics for that resource.
 
 ## Checks

@@ -327,7 +327,10 @@ def diagnose(session, config, data, agent_client=None):
                     bool(auth_id) or any(profile.get("users") for profile in access_profiles)
                 )
                 if auth_id:
-                    checks.append(check("external_auth", "conditional", policy=objects.get(auth_id, {}).get("name", auth_id)))
+                    provider = objects.get(auth_id, {})
+                    auth_code = ("certificate_or_external_auth"
+                                 if provider.get("data", {}).get("client_certificate_bypass") else "external_auth")
+                    checks.append(check(auth_code, "conditional", policy=provider.get("name", auth_id)))
                 if policy_id := body.get("geo_policy_id"):
                     policy = objects.get(policy_id)
                     if policy:
@@ -357,7 +360,8 @@ def diagnose(session, config, data, agent_client=None):
                     if profile.get("appsec") and not ip_bypasses_access:
                         checks.append(check("appsec_request", "pass" if profile.get("observe") else "conditional"))
                 if body.get("client_ca_id"):
-                    checks.append(check("client_certificate", "conditional"))
+                    ca = objects.get(body["client_ca_id"], {}).get("data", {})
+                    checks.append(check("client_certificate", "conditional", verify=ca.get("verify", "on")))
                 if body.get("rate"):
                     checks.append(check("rate_limit", "conditional", rate=body["rate"]))
                 if body.get("connection_limit"):

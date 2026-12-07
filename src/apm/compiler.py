@@ -16,6 +16,16 @@ class CompileError(ValueError):
     pass
 
 
+CLIENT_CERTIFICATE_HEADERS = {
+    "X-SSL-Client-Cert": "$ssl_client_escaped_cert",
+    "X-SSL-Client-Verify": "$ssl_client_verify",
+    "X-SSL-Client-Subject-DN": "$ssl_client_s_dn",
+    "X-SSL-Client-Issuer-DN": "$ssl_client_i_dn",
+    "X-SSL-Client-Serial": "$ssl_client_serial",
+    "X-SSL-Client-Fingerprint": "$ssl_client_fingerprint",
+}
+
+
 def q(value) -> str:
     text = str(value)
     if any(c in text for c in ("\x00", "\r", "\n")):
@@ -244,6 +254,20 @@ class Compiler:
             lines.append(f"if ($http_user_agent ~* {q(expression)}) {{ return 403; }}")
         return lines
 
+    def client_certificate_headers(self, enabled=False):
+        # Always replace client-supplied values, including when forwarding is disabled.
+        return [f"proxy_set_header {name} {variable};" if enabled else f'proxy_set_header {name} "";'
+                for name, variable in CLIENT_CERTIFICATE_HEADERS.items()]
+
+    def validate_certificate_bypass(self, parent, access_ids):
+        if parent.get("tls", "off") == "off" or not parent.get("force_ssl"):
+            raise CompileError("Client certificate bypass requires HTTPS with force_ssl enabled")
+        ca_id = parent.get("client_ca_id")
+        if not ca_id or self.ref(ca_id, "client-cas")["data"].get("verify", "on") != "optional":
+            raise CompileError("Client certificate bypass requires a client CA with verify=optional")
+        if access_ids and self.ref(access_ids[0], "access-lists")["data"].get("satisfy", "all") != "all":
+            raise CompileError("Client certificate bypass requires satisfy=all to preserve other access checks")
+
     def auth_location(self, provider_id, key):
         profile = self.ref(provider_id, "auth-providers")["data"]
         suffix = {
@@ -258,6 +282,9 @@ class Compiler:
         return [
             f"location = /_apm_auth_{key} {{",
             "internal;",
+            # This short-circuits only auth_request, leaving the main access phase intact.
+            *(['if ($ssl_client_verify = SUCCESS) { return 204; }']
+              if profile.get("client_certificate_bypass", False) else []),
             f"proxy_pass {q(endpoint)};",
             "proxy_http_version 1.1;",
             'proxy_set_header Connection "";',
@@ -271,6 +298,7 @@ class Compiler:
             "proxy_set_header X-Forwarded-Proto $scheme;",
             "proxy_set_header X-Forwarded-Host $apm_original_host;",
             "proxy_set_header X-Forwarded-Uri $request_uri;",
+            *self.client_certificate_headers(profile.get("pass_client_certificate", False)),
             "}",
         ]
 
@@ -305,6 +333,11 @@ class Compiler:
         )
         if auth_id:
             profile = self.ref(auth_id, "auth-providers")["data"]
+            if profile.get("client_certificate_bypass", False):
+                self.validate_certificate_bypass(parent, effective_access)
+                if not effective_access:
+                    # Do not inherit satisfy any from an existing server's global config.
+                    lines.append("satisfy all;")
             lines += [f"auth_request /_apm_auth_{key};"]
             if profile["provider"] == "authentik":
                 cookie = ident("auth-cookie:" + parent["_id"])
@@ -324,6 +357,7 @@ class Compiler:
         else:
             lines += [f'proxy_set_header {header} "";' for header in identity_headers]
         lines += [
+            *self.client_certificate_headers(),
             "proxy_set_header X-Real-IP $remote_addr;",
             "proxy_set_header X-Forwarded-For $remote_addr;",
             "proxy_set_header X-Forwarded-Proto $scheme;",
@@ -423,6 +457,7 @@ class Compiler:
             "proxy_set_header X-Forwarded-Host $apm_original_host;",
             "proxy_set_header X-Forwarded-Proto $scheme;",
             "proxy_set_header X-Forwarded-For $remote_addr;",
+            *self.client_certificate_headers(profile.get("pass_client_certificate", False)),
             "}",
         ]
 
