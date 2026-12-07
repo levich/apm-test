@@ -353,7 +353,8 @@ function buildField(key, raw, value, definitions, pools, required = false) {
     const select = el("select", { class: "form-select", id: fieldId });
     for (const item of schema.enum) {
       const option = el("option", { value: String(item),
-        text: key === "authentik_mode" ? t[`authentik_mode_${item}`] : String(item) });
+        text: key === "authentik_mode" ? t[`authentik_mode_${item}`]
+          : key === "database_source" ? { maxmind: "MaxMind", github: "GitHub" }[item] : String(item) });
       option.selected = item === value;
       select.append(option);
     }
@@ -841,6 +842,16 @@ async function editResource(resource = null) {
       );
     }
     fields.append(details);
+    if (page === "geo-policies") {
+      function updateGeoipSource() {
+        const github = nodes.database_source.get() === "github";
+        nodes.github_repository.element.hidden = !github;
+        nodes.github_ref.element.hidden = !github;
+        details.hidden = github;
+      }
+      nodes.database_source.element.querySelector("select").addEventListener("change", updateGeoipSource);
+      updateGeoipSource();
+    }
   }
   if (page === "access-lists") {
     fields.append(
@@ -856,6 +867,30 @@ async function editResource(resource = null) {
   }
   fields.prepend(el("a", { class: "d-block mb-3", href: `/ui/documentation/${page}`,
     text: t.read_documentation, target: "_blank", rel: "noopener" }));
+}
+async function uploadGeoip(resource) {
+  const inputs = {};
+  openEditor(t.mmdb_upload, async () => {
+    const body = new FormData();
+    for (const [key, input] of Object.entries(inputs)) {
+      const file = input.files[0];
+      if (!file || !file.name.toLowerCase().endsWith(".mmdb") || !file.size || file.size > 256 * 1024 ** 2)
+        throw new Error(t.mmdb_file_error);
+      body.append(key, file);
+    }
+    await api(`/api/v1/resources/geo-policies/${resource.id}/upload-database`, { method: "POST", body });
+    dialog.close();
+    message(t.operation_saved);
+    await load();
+  });
+  fields.append(el("p", { class: "text-secondary", text: t.mmdb_upload_hint }));
+  for (const [key, filename] of [["country", "GeoLite2-Country.mmdb"], ["asn", "GeoLite2-ASN.mmdb"]]) {
+    const input = el("input", {
+      id: `mmdb-${key}`, type: "file", class: "form-control mb-3", required: "", accept: ".mmdb",
+    });
+    inputs[key] = input;
+    fields.append(el("label", { class: "form-label", for: input.id, text: filename }), input);
+  }
 }
 async function upload(resource, ca = false) {
   let cert, key;
@@ -983,7 +1018,7 @@ async function resources() {
       if (page === "geo-policies")
         actions.append(
           button(
-            ctx.language === "ru" ? "Обновить MMDB" : "Update MMDB",
+            t.mmdb_update,
             async () => {
               await api(
                 `/api/v1/resources/geo-policies/${resource.id}/update-database`,
@@ -992,6 +1027,7 @@ async function resources() {
               message(t.operation_saved);
             },
           ),
+          button(t.mmdb_upload, () => uploadGeoip(resource)),
         );
       if (page === "dns-profiles")
         actions.append(

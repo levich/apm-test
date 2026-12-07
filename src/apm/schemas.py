@@ -301,9 +301,31 @@ class GeoPolicy(Strict):
     countries: list[str] = []
     asns: list[int] = []
     database_version: str = ""
+    database_source: Literal["maxmind", "github"] = "maxmind"
+    github_repository: str = "P3TERX/GeoLite.mmdb"
+    github_ref: str = "download"
     mode: Literal["allow", "deny"] = "deny"
     allow_private: bool = True
     allow_unknown: bool = True
+
+    @field_validator("github_repository")
+    @classmethod
+    def repository(cls, value):
+        value = value.strip().removeprefix("https://github.com/").rstrip("/")
+        value = value.removesuffix(".git")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", value):
+            raise ValueError("Expected a GitHub repository: owner/repo or https://github.com/owner/repo")
+        if value.split("/")[1] in (".", ".."):
+            raise ValueError("Invalid GitHub repository")
+        return value
+
+    @field_validator("github_ref")
+    @classmethod
+    def repository_ref(cls, value):
+        if (not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,254}", value)
+                or ".." in value or "//" in value or value.endswith(("/", ".", ".lock"))):
+            raise ValueError("Expected a GitHub branch, tag or commit")
+        return value
 
     @field_validator("countries")
     @classmethod

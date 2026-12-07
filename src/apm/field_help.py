@@ -1,6 +1,11 @@
 """Localized explanations of resource settings, including page-specific behavior."""
 
 PAGES_EN = {
+    "geo-policies": {
+        "database_source": "Update MMDB downloads Country and ASN from this source. MaxMind requires account_id and license_key. Public GitHub repositories and manual file uploads need no MaxMind credentials.",
+        "github_repository": "A public GitHub repository as owner/repo or https://github.com/owner/repo. It must contain GeoLite2-Country.mmdb and GeoLite2-ASN.mmdb at the root of the selected branch, tag or commit. Default: P3TERX/GeoLite.mmdb.",
+        "github_ref": "The branch, tag or commit containing the MMDB files. For P3TERX/GeoLite.mmdb use download. A commit fixes the downloaded version.",
+    },
     "access-lists": {
         "rules": "IP rules are evaluated from top to bottom; the first match wins. Use IPv4, IPv6, CIDR (10.0.0.0/8) or all. When rules exist without an all entry, APM appends deny all. With no rules there is no IP restriction.",
         "action": "allow permits a matching address and deny rejects it. The first matching rule determines the IP decision. Order specific exceptions before broader networks or all.",
@@ -22,6 +27,11 @@ PAGES_EN = {
 }
 
 PAGES_RU = {
+    "geo-policies": {
+        "database_source": "«Обновить MMDB» загружает Country и ASN из выбранного источника. MaxMind требует account_id и license_key. Публичный GitHub-репозиторий и ручная загрузка файлов не требуют учётных данных MaxMind.",
+        "github_repository": "Публичный GitHub-репозиторий в формате owner/repo или https://github.com/owner/repo. Файлы GeoLite2-Country.mmdb и GeoLite2-ASN.mmdb должны лежать в корне выбранной ветки, тега или коммита. По умолчанию: P3TERX/GeoLite.mmdb.",
+        "github_ref": "Ветка, тег или коммит с файлами MMDB. Для P3TERX/GeoLite.mmdb укажите download. Коммит позволяет закрепить скачиваемую версию.",
+    },
     "access-lists": {
         "rules": "IP-правила проверяются сверху вниз до первого совпадения. Допустимы IPv4, IPv6, CIDR (10.0.0.0/8) и all. Если правила есть, но нет записи all, APM добавляет deny all. Пустой список не ограничивает IP.",
         "action": "allow разрешает совпавший адрес, deny запрещает. Решение задаёт первое совпавшее правило. Узкие исключения размещайте выше широких сетей и all.",

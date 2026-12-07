@@ -656,6 +656,7 @@ class Compiler:
             "server { listen 127.0.0.1:18081; location /status/ { api /status/; } }",
             "# Management panel.",
             f"server {{ listen {self.settings.admin_listen} ssl; server_name _;",
+            "client_max_body_size 513m;",
             f"ssl_certificate {q(root / 'bootstrap/fullchain.pem')};",
             f"ssl_certificate_key {q(root / 'bootstrap/privkey.pem')};",
             "add_header X-Content-Type-Options nosniff always;",

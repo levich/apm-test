@@ -663,13 +663,15 @@ dc up -d --no-build --wait --wait-timeout 120
 
 В B модули ставятся на хосте под версию и редакцию системного Angie. Например, для OSS пакеты называются `angie-module-lua` и `angie-module-geoip2`; используйте [инструкцию Angie по модулям](https://en.angie.software/angie/docs/installation/external-modules/) и [GeoIP2](https://en.angie.software/angie/docs/installation/external-modules/geoip2/). Загрузите установленные модули в main-контексте существующего конфига; APM в режиме existing не добавляет `load_module` за администратора.
 
-Для CrowdSec в B дополнительно подготовьте те же файлы, что копирует `deploy/angie/Dockerfile`: `access.lua` и `apm.lua` из `src/apm/integrations/` в `/opt/apm/lua/`, содержимое `crowdsec/lib/` и `resty-http/lib/` — туда же с сохранением структуры каталогов. HTML-шаблоны должны оставаться в `/opt/apm/src/apm/integrations/crowdsec/templates/`. Установите системные Lua-зависимости, обеспечьте чтение worker-пользователю Angie и согласуйте общие `lua_package_path`, `init_by_lua*` и shared dictionaries с существующим конфигом. Даже при другом расположении checkout текущий compiler использует эти абсолютные пути.
+Для CrowdSec в B подготовьте системные Lua-зависимости, библиотеки и HTML-шаблоны по [отдельной инструкции для существующего Angie](CROWDSEC_EXISTING_ANGIE.md#3-подготовить-http-lua-в-системном-angie). Там приведены ожидаемые абсолютные пути, копирование из checkout и исправление существующей раскладки `/opt/apm/lua/lib/`. Обеспечьте чтение worker-пользователю Angie и согласуйте общие `lua_package_path`, `init_by_lua*` и shared dictionaries с конфигурацией хоста.
 
 Если перед Angie стоит CDN или другой reverse proxy, настройте «Настройки сервера» → `trusted_proxies` только на его реальные CIDR. Без этого GeoIP и CrowdSec будут видеть адрес промежуточного proxy. Доверие к `0.0.0.0/0` или `::/0` позволяет подменять клиентский IP через X-Forwarded-For; произвольный заголовок в curl не является достоверной проверкой географии или блокировки.
 
 <a id="crowdsec"></a>
 
 ### 11.2. CrowdSec и AppSec
+
+Для варианта **B с существующим системным Angie** используйте [отдельную пошаговую инструкцию](CROWDSEC_EXISTING_ANGIE.md): модули и пути Lua, SSH/firewall bouncer, AppSec, access logs, профиль APM и проверка блокировки. Она также описывает выполненную настройку CrowdSec 1.8.2 при недоступном CDN и восстановление пакета `half-configured`.
 
 #### Подготовить Security Engine и bouncer key
 
@@ -683,6 +685,8 @@ sudo cscli bouncers list
 ```
 
 Полученный ключ сохраните для поля секрета `api_key`; это ключ bouncer, а не логин machine из `local_api_credentials.yaml`. Команда описана в [справке `cscli bouncers add`](https://docs.crowdsec.net/docs/cscli/cscli_bouncers_add/).
+
+Если `cscli` завершается с `TLS handshake timeout`, отдельно проверьте сервер версий, Hub и CDN дополнительных файлов. Явная ветка Hub позволяет обойти проверку версии, но не исправляет загрузку списков и GeoIP с `hub-data.crowdsec.net`. Проверенный порядок и ограничения приведены в [разделе о сети](CROWDSEC_EXISTING_ANGIE.md#2-проверить-сеть-и-выбрать-набор-правил); установленный пакет сам по себе не подтверждает успешное обновление всех данных.
 
 Адреса задаются относительно Angie, потому что именно его Lua-код обращается к защите:
 
@@ -753,7 +757,7 @@ sudo cscli appsec-configs list
 access_log /data/logs/crowdsec-access.log combined;
 ```
 
-Для B используйте `/srv/apm/logs/crowdsec-access.log`. В A путь на хосте — `/opt/apm/data/logs/crowdsec-access.log`, если checkout находится в `/opt/apm`. Параметры `access_log` на уровне server заменяют наследование HTTP-журналов для этого хоста; при необходимости сохраните нужные штатные журналы отдельными директивами. У нового файла должна быть собственная ротация. Передайте CrowdSec только каталог нужных логов с доступом на чтение; весь каталог данных APM для этого не нужен.
+В B проверенная настройка использует `/var/log/angie/crowdsec-access.log`; [отдельная инструкция](CROWDSEC_EXISTING_ANGIE.md#7-подключить-отдельный-access-log-для-crowdsec) учитывает права и существующую ротацию Angie. В A путь на хосте — `/opt/apm/data/logs/crowdsec-access.log`, если checkout находится в `/opt/apm`. Параметры `access_log` на уровне server заменяют наследование HTTP-журналов для этого хоста; в текущем B штатный журнал уже задаётся на том же уровне server и сохраняется. Для A/C при необходимости сохраните нужные штатные журналы отдельными директивами. Ротация должна покрывать новый файл без дублирующих правил. Передайте CrowdSec только каталог нужных логов с доступом на чтение; весь каталог данных APM для этого не нужен.
 
 Пример `/etc/crowdsec/acquis.d/apm-access.yaml` для CrowdSec на хосте варианта A:
 
@@ -765,7 +769,7 @@ labels:
   type: nginx
 ```
 
-В B измените путь, в C организуйте чтение из named volume отдельным контейнером или доставку логов. Если CrowdSec находится на другой машине, доставляйте журнал или используйте отдельный log processor; доступ к LAPI не передаёт ему файлы автоматически. Источник файлов описан в [документации acquisition](https://docs.crowdsec.net/docs/next/log_processor/data_sources/file/).
+В B измените путь на `/var/log/angie/crowdsec-access.log`, в C организуйте чтение из named volume отдельным контейнером или доставку логов. Если CrowdSec находится на другой машине, доставляйте журнал или используйте отдельный log processor; доступ к LAPI не передаёт ему файлы автоматически. Источник файлов описан в [документации acquisition](https://docs.crowdsec.net/docs/next/log_processor/data_sources/file/).
 
 ```sh
 sudo cscli collections install crowdsecurity/nginx
@@ -788,7 +792,9 @@ sudo cscli decisions list
 sudo cscli decisions delete --ip TEST_CLIENT_IP
 ```
 
-Флаги приведены в [справке решений CrowdSec](https://docs.crowdsec.net/docs/cscli/cscli_decisions_add/). Для AppSec дополнительно выполните пробный запрос по [тестовому пути из руководства CrowdSec](https://docs.crowdsec.net/docs/appsec/quickstart/general_setup/#testing-detection) и проверьте `cscli alerts list`: одно присутствие правил не подтверждает прохождение запросов через AppSec.
+Флаги приведены в [справке решений CrowdSec](https://docs.crowdsec.net/docs/cscli/cscli_decisions_add/). Для AppSec дополнительно выполните пробный запрос по [тестовому пути из руководства CrowdSec](https://docs.crowdsec.net/docs/appsec/quickstart/general_setup/#testing-detection) и проверьте `cscli alerts list` или счётчик `appsec-generic-test`. В проверенном наборе `appsec-default` это out-of-band правило: оно не обязано возвращать `403` и не создаёт IP-ban. HTTP-ответ на тестовый путь может прийти от backend; одно присутствие правил не подтверждает прохождение запросов через AppSec.
+
+Блокировку проверяйте отдельно после выключения `observe`: обычным GET к приложению и HEAD к `/.env`, без получения содержимого файла. Для установленного `vpatch-env-access` ожидаются прежний ответ приложения, `403` на HEAD и рост счётчика этого in-band правила. [Пошаговая проверка через локальный Angie и с клиентской машины](CROWDSEC_EXISTING_ANGIE.md#8-проверить-сайт-и-включить-блокировку) учитывает backend, который не поддерживает HEAD для обычных запросов.
 
 <a id="geoip"></a>
 
@@ -796,10 +802,20 @@ sudo cscli decisions delete --ip TEST_CLIENT_IP
 
 Убедитесь, что доступен HTTP GeoIP2 по разделу 11.1. APM использует бинарные MMDB `GeoLite2-Country` и `GeoLite2-ASN`; устанавливать базы на компьютер с браузером не нужно. Загрузку выполняет worker, а lookup — Angie.
 
-#### Получить данные доступа и загрузить MMDB
+#### Загрузить из файлов или GitHub
+
+В строке сохранённого GeoIP-профиля нажмите «Загрузить файлы MMDB» и выберите оба распакованных файла: Country и ASN (до 256 МиБ каждый). Учётные данные MaxMind не нужны. Формат и тип обеих баз проверяются до переключения версии; ошибочная загрузка сохраняет прежнюю версию.
+
+Для скачивания из GitHub откройте профиль и выберите «Источник обновления MMDB» → GitHub. Укажите публичный репозиторий, например `https://github.com/P3TERX/GeoLite.mmdb`, и ветку `download`. Поддерживается также формат `owner/repo`, тег или коммит вместо ветки. Оба файла `GeoLite2-Country.mmdb` и `GeoLite2-ASN.mmdb` должны лежать в корне выбранной версии. Сохраните и нажмите «Обновить MMDB». Worker должен иметь HTTPS-доступ к `raw.githubusercontent.com`; MaxMind credentials не используются. Загрузка из release assets и архивов GitHub не поддерживается.
+
+При любом способе версия обновляется у всех GeoIP-профилей. Дождитесь успешного apply в «Операциях» до привязки профиля к хосту. Ручная загрузка не меняет источник последующих обновлений. API загрузки: `POST /api/v1/resources/geo-policies/{id}/upload-database`, multipart-поля `country` и `asn`, авторизация администратора и CSRF.
+
+Если панель работает за вашим reverse proxy или системным Angie, добавьте `client_max_body_size 513m;` в server-блок панели и проверьте/перезагрузите его конфигурацию. Шаблон `deploy/existing/http.conf.example` содержит этот лимит; управляемый APM Angie задаёт его автоматически. На других маршрутах API сохраняет лимит запроса 8 МиБ.
+
+#### Получить данные доступа MaxMind и загрузить MMDB
 
 1. Создайте аккаунт MaxMind с доступом к GeoLite2 и license key для загрузок. Условия доступа и обновления приведены в [документации MaxMind](https://dev.maxmind.com/geoip/updating-databases/).
-2. В панели «Правила GeoIP» создайте включённый профиль. В «Обновить учётные данные (без чтения)» задайте `account_id` и `license_key`. Это учётные данные MaxMind, не API-ключ CrowdSec.
+2. В панели «Правила GeoIP» создайте включённый профиль с источником `maxmind`. В «Обновить учётные данные (без чтения)» задайте `account_id` и `license_key`. Это учётные данные MaxMind, не API-ключ CrowdSec.
 3. Сохраните профиль, пока не привязывая его к хосту. Нажмите «Обновить MMDB» в строке профиля.
 4. Дождитесь успеха операции `geoip.update` и последующего apply в «Операциях». Только после этого привязывайте политику к прокси-хосту.
 
@@ -1055,7 +1071,7 @@ dc up -d --no-build --wait --wait-timeout 120
 
 ## 13. Выпуск сертификата для APM при установке с существущем Angie
 
-Для этого выпусти отдельный сертификат **на хосте, где работает Angie**, через Certbot. Затем укажи его файлы в [шаблоне панели](/Users/levich/Documents/work/APM/deploy/existing/http.conf.example:15).
+Для этого выпусти отдельный сертификат **на хосте, где работает Angie**, через Certbot. Затем укажи его файлы в [шаблоне панели](../deploy/existing/http.conf.example).
 
 Ниже замени `apm.example.com` на домен панели, а `admin@example.com` — на свой email.
 

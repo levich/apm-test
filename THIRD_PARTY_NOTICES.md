@@ -13,6 +13,7 @@ Original application code is licensed under MIT. Dependencies retain their own l
 | Angie OSS | 1.12.4 | BSD-2-Clause; official image/source retains upstream notices |
 | Angie PRO | external | Commercial; not distributed in this repository |
 | Certbot | `uv.lock` | Apache-2.0; installed as a dependency |
+| MaxMind DB Python reader | `uv.lock` | Apache-2.0; validates MMDB files before installation |
 | GoAccess | optional 1.12 image | MIT; upstream image retains its notices |
 | Python and Python dependencies | `uv.lock` | See installed package metadata; exact distributions are locked |
 | Extended image modules/OpenSSL | `build/sources.lock.json` | Each upstream source license; Dockerfile collects upstream license files |

@@ -13,6 +13,8 @@ server {
 server {
     listen 443 ssl;
     server_name apm.example.com;
+    # Country + ASN MMDB upload; the API keeps smaller limits for other requests.
+    client_max_body_size 513m;
     # Use an existing certificate valid for the panel's domain.
     ssl_certificate /etc/angie/ssl/apm.fullchain.pem;
     ssl_certificate_key /etc/angie/ssl/apm.key;

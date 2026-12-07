@@ -138,7 +138,13 @@ def create_app(config=None):
             if origin and urlsplit(origin).netloc != request.url.netloc:
                 return JSONResponse({"detail": "Cross-origin requests are forbidden"}, status_code=403)
             length = request.headers.get("content-length", "0")
-            if length.isdigit() and int(length) > 8 * 1024 * 1024:
+            limit = 8 * 1024 * 1024
+            if (request.url.path.startswith("/api/v1/resources/geo-policies/")
+                    and request.url.path.endswith("/upload-database")):
+                from apm.geoip import MAX_UPLOAD_SIZE
+
+                limit = MAX_UPLOAD_SIZE
+            if length.isdigit() and int(length) > limit:
                 return JSONResponse({"detail": "Request too large"}, status_code=413)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -619,6 +625,28 @@ def create_app(config=None):
     def update_geoip(object_id: str, user=Depends(admin), session=Depends(db)):
         get_resource(session, "geo-policies", object_id)
         return {"operation_id": enqueue(session, "geoip.update", {"resource_id": object_id}).id}
+
+    @app.post("/api/v1/resources/geo-policies/{object_id}/upload-database")
+    async def upload_geoip(
+        object_id: str,
+        country: UploadFile,
+        asn: UploadFile,
+        user=Depends(admin),
+        session=Depends(db),
+    ):
+        from apm.geoip import MAX_MMDB_SIZE, install
+
+        obj = get_resource(session, "geo-policies", object_id)
+        files = {
+            "GeoLite2-Country.mmdb": await country.read(MAX_MMDB_SIZE + 1),
+            "GeoLite2-ASN.mmdb": await asn.read(MAX_MMDB_SIZE + 1),
+        }
+        try:
+            result = install(session, config, files, {"source": "manual"})
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        audit(session, user, "geoip.upload", obj.id, version=result["version"])
+        return result
 
     @app.post("/api/v1/resources/certificates/{object_id}/upload")
     async def upload_certificate(

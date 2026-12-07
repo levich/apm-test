@@ -245,6 +245,73 @@ def check_logs(page, args):
     expect(page.locator("h1")).to_have_text("Журналы Angie")
 
 
+def check_geoip(page, args):
+    page.goto(args.url + "/ui/geo-policies")
+    if page.locator("html").get_attribute("lang") != "ru":
+        page.locator("#language-switch").click()
+    page.locator("#create").click()
+    page.locator("#editor-name").fill("Browser GeoIP")
+    source = page.locator('[data-field="database_source"] select')
+    repository = page.locator('[data-field="github_repository"]')
+    ref = page.locator('[data-field="github_ref"]')
+    expect(source).to_have_value("maxmind")
+    expect(repository).to_be_hidden()
+    expect(page.locator("#editor details")).to_be_visible()
+    source.select_option("github")
+    expect(repository).to_be_visible()
+    expect(repository.locator("input")).to_have_value("P3TERX/GeoLite.mmdb")
+    expect(ref.locator("input")).to_have_value("download")
+    expect(page.locator("#editor details")).to_be_hidden()
+    repository.locator("input").fill("https://github.com/P3TERX/GeoLite.mmdb")
+    ref.locator("input").fill("download")
+    ref.locator(".field-help-button").click()
+    expect(ref.locator(".field-help-popup")).to_contain_text("download")
+    page.screenshot(path=str(args.output / "geoip-source-ru.png"), full_page=True)
+    page.keyboard.press("Escape")
+    page.locator("#editor-save").click()
+    page.wait_for_selector("dialog[open]", state="hidden")
+    row = page.locator("tr").filter(has_text="Browser GeoIP")
+    row.get_by_role("button", name="Изменить", exact=True).click()
+    expect(repository.locator("input")).to_have_value("P3TERX/GeoLite.mmdb")
+    expect(source).to_have_value("github")
+    page.keyboard.press("Escape")
+    row.get_by_role("button", name="Обновить MMDB", exact=True).click()
+    expect(page.locator("#notice")).to_have_class("alert alert-info")
+    page.locator("#language-switch").click()
+    row = page.locator("tr").filter(has_text="Browser GeoIP")
+    row.get_by_role("button", name="Edit", exact=True).click()
+    expect(page.get_by_role("textbox", name="GitHub repository", exact=True)).to_have_value("P3TERX/GeoLite.mmdb")
+    page.keyboard.press("Escape")
+    uploads = []
+
+    def uploaded(route):
+        body = route.request.post_data_buffer
+        assert b'name="country"' in body and b'name="asn"' in body
+        assert b"browser-country" in body and b"browser-asn" in body
+        uploads.append(body)
+        route.fulfill(json={"operation_id": "browser-mmdb", "version": "a" * 64})
+
+    pattern = "**/api/v1/resources/geo-policies/*/upload-database"
+    page.route(pattern, uploaded)
+    row.get_by_role("button", name="Upload MMDB files", exact=True).click()
+    country = page.locator("#mmdb-country")
+    asn = page.locator("#mmdb-asn")
+    country.set_input_files({"name": "wrong.txt", "mimeType": "text/plain", "buffer": b"bad"})
+    asn.set_input_files({"name": "asn.mmdb", "mimeType": "application/octet-stream", "buffer": b"browser-asn"})
+    page.locator("#editor-save").click()
+    expect(page.locator("#editor-error")).to_contain_text("Select both .mmdb files")
+    assert not uploads
+    country.set_input_files({"name": "country.mmdb", "mimeType": "application/octet-stream", "buffer": b"browser-country"})
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.screenshot(path=str(args.output / "geoip-upload-en-mobile.png"), full_page=True)
+    page.locator("#editor-save").click()
+    page.wait_for_selector("dialog[open]", state="hidden")
+    assert len(uploads) == 1
+    page.unroute(pattern, uploaded)
+    page.set_viewport_size({"width": 1440, "height": 1000})
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:18181")
@@ -643,11 +710,12 @@ def main():
             expect(page.locator("html")).to_have_attribute("lang", "en")
         check_safety(page, args)
         check_authentik_editor(page, args)
+        check_geoip(page, args)
         fixture_db.engine.dispose()
         assert not errors, errors
         assert not network, network
         print(
-            "Browser checks passed: active configuration files/selection/refresh/rollback/escaping, safety countdown/confirmation/rollback, required checks and route identity, Angie access/error logs, search/filters/pagination/auto refresh, proxy links/availability, backend TLS verification/SNI persistence, locations, HTTP/DNS certificates, forced reissue/deduplication, PEM upload/validity dates, operation messages, ACL help, packaged RU/EN documentation, mobile/dark theme, Escape/focus; no JS/HTTP errors"
+            "Browser checks passed: active configuration files/selection/refresh/rollback/escaping, safety countdown/confirmation/rollback, required checks and route identity, Angie access/error logs, search/filters/pagination/auto refresh, proxy links/availability, backend TLS verification/SNI persistence, locations, HTTP/DNS certificates, forced reissue/deduplication, PEM upload/validity dates, GeoIP sources/MMDB uploads, operation messages, ACL help, packaged RU/EN documentation, mobile/dark theme, Escape/focus; no JS/HTTP errors"
         )
         browser.close()
 

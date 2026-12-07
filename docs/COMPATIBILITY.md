@@ -14,8 +14,8 @@
 | NP06 | ACL host/location | Порядок списков, IP/Basic Auth, satisfy, явное public/replace/inherit | Тесты порядка, хешей, запрета отсутствующих паролей; нужен визуальный итоговый ACL и полная сетевая матрица |
 | NP07 | auth_request | Authelia, Authentik, OAuth2 Proxy, Tinyauth, VoidAuth, Anubis; очищение identity headers | Формы/compiler; нужны реальные сервисы, cookies, исключения и проверки отказов |
 | NP08 | OIDC, MFA | Authlib, явная идентичность, TOTP, recovery, CLI recovery | MFA/recovery и роли проверены; внешние IdP не приняты |
-| NP09 | CrowdSec | Официальная Lua library, LAPI, profile, fail policy | Источники закреплены; один профиль на сервер; нужен реальный LAPI/bouncer тест |
-| NP10 | AppSec/bot protection | AppSec, observation, CAPTCHA, Anubis auth profile, запрет нечитаемого body | Нужна приёмка HTTP1.1–3, больших/streaming тел и всех отказов; нет готового профиля Anubis |
+| NP09 | CrowdSec | Официальная Lua library, LAPI, profile, fail policy | В B с Engine 1.8.2 подтверждены авторизация и обращения bouncer к LAPI, чтение SSH/access logs и работа firewall bouncer; реальный IP-ban и отказы ещё не приняты, обновления данных ограничены CDN |
+| NP10 | AppSec/bot protection | AppSec, observation, CAPTCHA, Anubis auth profile, запрет нечитаемого body | В B подтверждены обнаружение, обычный GET 200 и блокировка HEAD 403 по in-band правилу; CAPTCHA, полная HTTP1.1–3 матрица, большие/streaming тела и отказы впереди; нет готового профиля Anubis |
 | NP11 | Заголовки, noindex | Response/upstream policy, HSTS, frame options, UA, headers-more gate | Compiler; проверить наследование и конфликты в сети |
 | NP12 | Лимиты, буферизация | rate/conn/body/timeouts, request/response buffering | Генерация; нужны нагрузочные проверки и связь с AppSec |
 | NP13 | Gzip/Brotli/Zstd | Переключатель алгоритма, upstream compression, модули | Gzip доступен; расширенные модули и precompressed files ещё не приняты |
@@ -24,7 +24,7 @@
 | NP16 | TLS/OCSP | TLS1.2/1.3, ciphers/curves, stapling, Must-Staple | Реальный TLS; OCSP, PQ/гибридные группы и ограничения CA требуют проверки |
 | NP17 | ECH/cert compression | RFC key encoder, DNS confirmation, ротация, global key loading, probes | Формат и приватный ключ проверяются; handshake, auto DNS HTTPS publication, key retirement и расширенный образ ещё не приняты |
 | NP18 | Real IP | Доверенные CIDR, Cloudflare refresh, PROXY listener controls | Compiler; нужен тест подмены адресов и источников PROXY |
-| NP19 | GeoIP | Country/ASN, private/unknown policy, MaxMind credentials, versioned update | Код; нужны реальные MMDB, updater cadence и сетевые правила |
+| NP19 | GeoIP | Country/ASN, private/unknown policy, загрузка MMDB из файлов, MaxMind/GitHub, versioned update | Проверены установка/отказы и реальная загрузка P3TERX; lookup/правила на реальном трафике и cadence ещё требуют приёмки |
 | NP20 | GoAccess/API docs | Защищённые API docs и HTML report, изолированный sidecar | API docs проверены; GoAccess Compose ещё не запущен |
 | NP21 | Логи | Включение, маскирование IP, URI без query, ротация/reopen, API чтения, аудит отдельно | HTTP/analytics format проверяется настоящим Angie; stream logs, все политики хранения и retention UI ещё неполные |
 | NP22 | IDN/default/dead hosts | IDNA, default 404/444/HTML/redirect | IDNA и генерация проверены; отдельная форма dead hosts пока отсутствует |

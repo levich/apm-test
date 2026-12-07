@@ -199,9 +199,9 @@ Access logs включаются явно в runtime; журнал действ�
 
 Для GoAccess включите `access_logs` и `analytics`, затем запустите Compose с `-f compose.analytics.yaml`. Отчёт доступен через защищённый маршрут `/analytics/goaccess`; у sidecar нет сети, сертификатов, DNS-токенов и Docker socket. Профиль ещё требует контейнерной проверки.
 
-CrowdSec использует закреплённую официальную Lua-библиотеку и собственный адаптер. На сервере допускается один общий профиль bouncer. AppSec требует буферизации; нечитаемые тела HTTP/2–3 отклоняются. Полная приёмка CAPTCHA, больших тел, streaming и отказов ещё впереди. GeoIP-профиль принимает MaxMind `account_id` и `license_key` и обновляет версии Country/ASN по отдельному заданию.
+CrowdSec использует закреплённую официальную Lua-библиотеку и собственный адаптер. На сервере допускается один общий профиль bouncer. AppSec требует буферизации; нечитаемые тела HTTP/2–3 отклоняются. Полная приёмка CAPTCHA, больших тел, streaming и отказов ещё впереди. GeoIP поддерживает ручную загрузку файлов Country/ASN и обновление MMDB из MaxMind (`account_id` и `license_key`) или публичного GitHub-репозитория, например `P3TERX/GeoLite.mmdb` (ветка `download`).
 
-Пошаговая настройка: [CrowdSec / AppSec](docs/DEPLOYMENT.md#crowdsec), [GeoIP и базы MaxMind](docs/DEPLOYMENT.md#geoip).
+Пошаговая настройка: [CrowdSec / AppSec](docs/DEPLOYMENT.md#crowdsec), [CrowdSec и SSH с существующим Angie](docs/CROWDSEC_EXISTING_ANGIE.md), [GeoIP и базы MaxMind](docs/DEPLOYMENT.md#geoip). В варианте с системным Angie и CrowdSec 1.8.2 подтверждены обращения bouncer к LAPI и AppSec-блокировка тестового запроса; сетевые ограничения обновлений и границы проверки описаны в отдельной инструкции.
 
 Произвольные директивы и pre-run hooks предназначены для доверенного администратора. Hooks монтируются из конфигурации развёртывания в `/etc/apm/pre-run.d`; HTTP API не принимает команды. Локальные команды восстановления: `apm reset-password EMAIL --reset-mfa`, `apm resume-applies`.
 
@@ -212,6 +212,7 @@ CrowdSec использует закреплённую официальную Lu
 - [Согласованный план реализации 1.0](PLAN.md)
 - [Архитектура и API](docs/ARCHITECTURE.md)
 - [Контейнер APM с существующим Angie](docs/EXISTING_ANGIE.md)
+- [CrowdSec, AppSec и SSH с существующим Angie](docs/CROWDSEC_EXISTING_ANGIE.md)
 - [Матрица 25 групп и критерии выпуска](docs/COMPATIBILITY.md)
 - [Протокол проведённых проверок](docs/VALIDATION.md)
 - [Первоначальный план — архив, заменён планом 1.0](docs/archive/original-plan.md)
