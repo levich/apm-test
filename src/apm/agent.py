@@ -677,6 +677,15 @@ def create_agent(config=None):
     def backend_health(data: CheckRequest):
         return {"checks": check(data.targets)}
 
+    from apm.diagnostics import IPInput, crowdsec_decisions
+
+    class CrowdSecDiagnostic(IPInput):
+        revision_id: uuid.UUID
+
+    @app.post("/diagnostics/crowdsec")
+    def diagnose_crowdsec(data: CrowdSecDiagnostic):
+        return crowdsec_decisions(config, data.ip, str(data.revision_id))
+
     @app.post("/logs/reopen")
     def reopen_logs():
         agent.command("-s", "reopen", "-c", str(config.root_config))

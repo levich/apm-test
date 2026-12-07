@@ -1029,6 +1029,10 @@ async function resources() {
           ),
           button(t.mmdb_upload, () => uploadGeoip(resource)),
         );
+      if (["proxy-hosts", "redirect-hosts", "sites", "streams"].includes(page))
+        actions.append(button(t.diag_test, () => {
+          location.assign(`/ui/diagnostics?resource_id=${encodeURIComponent(resource.id)}`);
+        }));
       if (page === "dns-profiles")
         actions.append(
           button(t.test_dns, async () => {
@@ -1525,6 +1529,115 @@ async function logs() {
   if (Number.isInteger(savedOffset) && savedOffset >= 0 && savedOffset <= 10000) offset = savedOffset;
   await refreshLogs();
 }
+let refreshDiagnostics = null;
+function diagnosticStatus(status) {
+  return el("span", { class: `badge ${status === "blocked" ? "bg-red-lt"
+    : ["pass", "no_block_found"].includes(status) ? "bg-green-lt" : "bg-yellow-lt"}`,
+    text: t[`diag_status_${status}`] || status });
+}
+function diagnosticDetails(value) {
+  if (!Object.keys(value).length) return text("—");
+  return el("details", { class: "route-details" }, [
+    el("summary", { text: t.diag_details }),
+    el("pre", { class: "diagnostic-evidence", text: JSON.stringify(value, null, 2) }),
+  ]);
+}
+function diagnosticFinding(item) {
+  const details = item.details, parts = [];
+  if (details.policy) parts.push(details.policy);
+  if (details.rule) parts.push(`${details.rule.action} ${details.rule.address}${details.rule.implicit ? ` (${t.diag_implicit})` : ""}`);
+  if ("country" in details) parts.push(`${t.diag_country}: ${details.country || t.unknown}, ASN: ${details.asn || t.unknown}`);
+  if (details.decisions) for (const decision of details.decisions.slice(0, 5))
+    parts.push([decision.type, decision.value, decision.scenario, decision.origin, decision.duration].filter(Boolean).join(" · "));
+  if (details.observe) parts.push("Observe");
+  if (details.reason) parts.push(t[`diag_reason_${details.reason}`] || details.reason);
+  if (details.http_status) parts.push(`HTTP ${details.http_status}`);
+  if (item.code === "crowdsec_unavailable") parts.push(details.failure_action === "deny" ? t.diag_fail_closed : t.diag_fail_open);
+  return el("div", {}, [text(t[`diag_reason_${item.code}`] || item.code),
+    ...parts.map((part) => el("div", { class: "small text-secondary mt-1", text: part })),
+  ]);
+}
+async function diagnostics() {
+  if (refreshDiagnostics) return refreshDiagnostics();
+  const query = new URLSearchParams(location.search),
+    form = el("form", { id: "ip-access-form" }),
+    ip = el("input", { id: "diagnostic-ip", class: "form-control", required: "", placeholder: "203.0.113.10 / 2001:db8::1", maxlength: 45 }),
+    target = el("select", { id: "diagnostic-target", class: "form-select" }),
+    path = el("input", { id: "diagnostic-path", class: "form-control", required: "", maxlength: 2048 }),
+    ua = el("input", { id: "diagnostic-ua", class: "form-control", maxlength: 500 }),
+    submit = el("button", { id: "diagnostic-run", type: "submit", class: "btn btn-primary", text: t.diag_run }),
+    output = el("div", { id: "diagnostic-result", "aria-live": "polite" });
+  ip.value = query.get("ip") || "";
+  path.value = query.get("path") || "/";
+  form.append(el("p", { class: "text-secondary", text: t.diag_hint }));
+  for (const [label, input] of [[t.diag_ip, ip], [t.diag_target, target], [t.diag_path, path], [t.diag_ua, ua]])
+    form.append(el("div", { class: "mb-3" }, [el("label", { class: "form-label", for: input.id, text: label }), input]));
+  form.append(submit);
+  content.replaceChildren(card(t.diag_test, form), output);
+  let busy = false, initialized = false;
+  async function updateTargets() {
+    const data = await api("/api/v1/diagnostics/targets"),
+      selected = initialized ? target.value : query.get("resource_id") || "";
+    target.replaceChildren(el("option", { value: "", text: t.diag_all }));
+    for (const item of data.targets)
+      target.append(el("option", { value: item.id,
+        text: `${item.name} · ${(item.domains || []).join(", ") || t[item.kind]}${item.enabled ? "" : ` (${t.state_disabled})`}` }));
+    if (selected && !data.targets.some((item) => item.id === selected))
+      target.append(el("option", { value: selected, text: t.diag_missing_target }));
+    target.value = selected;
+    initialized = true;
+  }
+  async function run() {
+    if (busy || !form.reportValidity()) return;
+    busy = true;
+    submit.disabled = true;
+    submit.textContent = t.diag_running;
+    output.replaceChildren();
+    document.getElementById("notice").classList.add("d-none");
+    try {
+      const report = await api("/api/v1/diagnostics/ip-access", { method: "POST",
+        body: JSON.stringify({ ip: ip.value.trim(), resource_id: target.value || null,
+          path: path.value, user_agent: ua.value || null }) });
+      output.replaceChildren(el("h2", { class: "mb-3", text: `${report.ip} · ${report.path}` }));
+      output.append(el("p", { class: report.configuration.basis === "active" ? "text-secondary" : "alert alert-warning",
+        text: report.configuration.basis === "active" ? `${t.diag_active} · ${report.configuration.revision_id}` : t.diag_saved }));
+      if (report.configuration.pending_changes) output.append(el("p", { class: "alert alert-warning", text: t.diag_pending }));
+      if (report.configuration_changed) output.append(el("p", { class: "alert alert-warning", text: t.diag_changed }));
+      for (const host of report.hosts) {
+        const body = el("div", {}, [diagnosticStatus(host.status),
+          el("p", { class: "text-secondary mt-2", text: `${(host.domains || []).join(", ")} ${host.route_path || ""}` }),
+          table([t.diag_status, t.diag_reason, t.diag_details], host.checks.map((item) => [
+            diagnosticStatus(item.status), diagnosticFinding(item), diagnosticDetails(item.details),
+          ])),
+        ]);
+        output.append(card(`${host.name} · ${t[host.kind]}`, body));
+      }
+      if (!report.hosts.length) output.append(el("p", { text: t.diag_empty }));
+      if (report.targets_truncated) output.append(el("p", { class: "alert alert-warning", text: t.diag_truncated }));
+      output.append(el("p", { class: "text-secondary", text: t.diag_limits }));
+      const logs = el("div", {}, [el("p", { class: "text-secondary", text: t.diag_log_scope })]);
+      if (report.log_ips_masked) logs.append(el("p", { class: "alert alert-warning", text: t.diag_masked }));
+      for (const [kind, result] of Object.entries(report.logs)) {
+        logs.append(el("h3", { text: `${kind} · ${result.matched}` }));
+        if (!result.available || !result.exists) logs.append(el("p", { text: t.diag_log_unavailable }));
+        else if (!result.entries.length) logs.append(el("p", { text: t.diag_no_logs }));
+        else logs.append(table([t.diag_reason, t.diag_details], result.entries.map((entry) => [
+          el("div", {}, [text(t[`diag_reason_${entry.finding}`] || entry.finding),
+            el("div", { class: "small text-secondary mt-1", text: [entry.time, entry.host, entry.status].filter(Boolean).join(" · ") }),
+            el("div", { class: "small mt-1", text: (entry.message || entry.path || "").slice(0, 250) })]),
+          diagnosticDetails(entry),
+        ])));
+        if (result.truncated || result.has_more) logs.append(el("p", { class: "text-secondary", text: t.diag_truncated }));
+      }
+      logs.append(el("a", { href: "/ui/logs", text: t.logs }));
+      output.append(card(t.diag_logs, logs));
+    } catch (error) { message(error.message, true); }
+    finally { busy = false; submit.disabled = false; submit.textContent = t.diag_run; }
+  }
+  form.addEventListener("submit", (event) => { event.preventDefault(); run(); });
+  refreshDiagnostics = async () => { await updateTargets(); if (ip.value.trim()) await run(); };
+  await updateTargets();
+}
 let configurationFile = "";
 let configurationRequest = 0;
 async function configuration() {
@@ -1700,6 +1813,7 @@ async function load() {
     else if (page === "logs") await logs();
     else if (page === "metrics") await metrics();
     else if (page === "configuration") await configuration();
+    else if (page === "diagnostics") await diagnostics();
     else await resources();
   } catch (error) {
     message(error.message, true);

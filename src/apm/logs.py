@@ -70,7 +70,7 @@ def entry_timestamp(entry: dict, kind: str) -> float | None:
         return None
 
 
-def query_logs(path: Path, kind: str, filters: LogQuery) -> dict:
+def query_logs(path: Path, kind: str, filters: LogQuery, *, predicate=None) -> dict:
     result = {
         "entries": [], "exists": False, "scanned": 0, "matched": 0,
         "offset": filters.offset, "limit": filters.limit, "has_more": False, "truncated": False,
@@ -98,6 +98,8 @@ def query_logs(path: Path, kind: str, filters: LogQuery) -> dict:
         result["scanned"] += 1
         line = raw.decode("utf-8", errors="replace")
         entry = parse_entry(line, kind)
+        if predicate is not None and not predicate(entry):
+            continue
         if search and search not in line.casefold() and search not in json.dumps(entry, ensure_ascii=False).casefold():
             continue
         if any(value.casefold() not in str(entry.get(key, "")).casefold()

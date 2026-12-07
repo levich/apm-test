@@ -772,3 +772,26 @@ html[data-bs-theme="dark"] .nav-item:hover {
   .guide-layout { grid-template-columns: minmax(0, 1fr); }
   .guide-nav { position: static; max-height: 210px; }
 }
+
+.diagnostic-evidence {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  max-height: 24rem;
+  overflow: auto;
+  margin-top: .75rem;
+}
+#diagnostic-result .table { table-layout: fixed; }
+#diagnostic-result td { white-space: normal; overflow-wrap: anywhere; }
+#diagnostic-result .badge { white-space: normal; text-align: left; }
+@media (max-width: 640px) {
+  #diagnostic-result table,
+  #diagnostic-result tbody,
+  #diagnostic-result tr,
+  #diagnostic-result td { display: block; width: 100%; }
+  #diagnostic-result thead { display: none; }
+  #diagnostic-result td { border: 0; padding: .5rem 1rem; }
+  #diagnostic-result td:first-child { padding-top: 1rem; }
+  #diagnostic-result td:last-child { padding-bottom: 1rem; }
+  #diagnostic-result tr + tr { border-top: 1px solid var(--tblr-border-color); }
+}

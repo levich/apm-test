@@ -11,8 +11,9 @@ from sqlalchemy import select
 from apm.agent import Agent, Deployment, bootstrap_certificate
 from apm.compiler import Compiler
 from apm.config import Settings
-from apm.db import Database, Job
+from apm.db import Database, Job, Revision
 from apm.schemas import Route, Stream
+from apm.services import snapshot
 
 
 def check_configuration(page, args):
@@ -310,6 +311,77 @@ def check_geoip(page, args):
     assert len(uploads) == 1
     page.unroute(pattern, uploaded)
     page.set_viewport_size({"width": 1440, "height": 1000})
+
+
+def check_ip_diagnostics(page, args):
+    page.goto(args.url + "/ui/proxy-hosts")
+    if page.locator("html").get_attribute("lang") != "en":
+        page.locator("#language-switch").click()
+    csrf = page.locator('meta[name="csrf-token"]').get_attribute("content")
+    headers = {"X-CSRF-Token": csrf}
+    access = page.request.post(args.url + "/api/v1/resources/access-lists", headers=headers, data={
+        "name": "Browser diagnostic ACL", "data": {"rules": [
+            {"action": "deny", "address": "203.0.113.10"}, {"action": "allow", "address": "all"},
+        ]},
+    })
+    assert access.status == 201, access.text()
+    host = page.request.post(args.url + "/api/v1/resources/proxy-hosts", headers=headers, data={
+        "name": "Browser IP diagnostics", "data": {"domains": ["ip-check.example.test"],
+            "access_ids": [access.json()["id"]], "locations": [{"path": "/public", "access_mode": "public"}]},
+    })
+    assert host.status == 201, host.text()
+    config = Settings(_env_file=None, data_dir=args.data, safe_apply=False)
+    database = Database(config)
+    revision_id = str(uuid.uuid4())
+    with database.session() as session:
+        session.add(Revision(id=revision_id, snapshot=snapshot(session), status="applied"))
+    directory = args.data / "revisions" / revision_id
+    directory.mkdir()
+    current = args.data / "current"
+    previous = current.readlink() if current.is_symlink() else None
+    current.unlink(missing_ok=True)
+    current.symlink_to(directory)
+    log = args.data / "logs/error.log"
+    with log.open("a") as output:
+        output.write('2026/12/07 10:00:00 [error] 1#1: access forbidden by rule <img src=x onerror="alert(1)">, '
+                     'client: 203.0.113.10, host: "ip-check.example.test"\n')
+    try:
+        page.locator("#refresh").click()
+        row = page.locator("tr").filter(has_text="Browser IP diagnostics")
+        row.get_by_role("button", name="Test IP access", exact=True).click()
+        page.wait_for_url("**/ui/diagnostics?resource_id=*")
+        expect(page.locator("#diagnostic-target")).to_have_value(host.json()["id"])
+        page.locator("#diagnostic-ip").fill("203.0.113.10")
+        page.locator("#diagnostic-run").click()
+        result = page.locator("#diagnostic-result")
+        expect(result).to_contain_text("Blocking rule found")
+        expect(result).to_contain_text("deny 203.0.113.10")
+        expect(result).to_contain_text("Angie recorded an IP-rule denial")
+        assert result.locator("img").count() == 0
+        result.locator("details").first.locator("summary").click()
+        expect(result.locator("pre").first).to_contain_text('"action": "deny"')
+        page.screenshot(path=str(args.output / "diagnostics-ip-en.png"), full_page=True)
+        page.locator("#diagnostic-path").fill("/public/example")
+        page.locator("#diagnostic-run").click()
+        expect(result).to_contain_text("No IP block found")
+        page.locator("#language-switch").click()
+        page.locator("#diagnostic-ip").fill("203.0.113.10")
+        page.locator("#diagnostic-run").click()
+        expect(page.locator("#diagnostic-result")).to_contain_text("Найдено блокирующее правило")
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(page.locator("#diagnostic-result thead").first).not_to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(path=str(args.output / "diagnostics-ip-ru-mobile.png"), full_page=True)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        current.unlink()
+        page.locator("#diagnostic-run").click()
+        expect(page.locator("#diagnostic-result")).to_contain_text("прогноз по сохранённым настройкам")
+        expect(page.locator("#diagnostic-result")).to_contain_text("Определено не полностью")
+    finally:
+        current.unlink(missing_ok=True)
+        if previous is not None:
+            current.symlink_to(previous)
+        database.engine.dispose()
 
 
 def main():
@@ -711,11 +783,12 @@ def main():
         check_safety(page, args)
         check_authentik_editor(page, args)
         check_geoip(page, args)
+        check_ip_diagnostics(page, args)
         fixture_db.engine.dispose()
         assert not errors, errors
         assert not network, network
         print(
-            "Browser checks passed: active configuration files/selection/refresh/rollback/escaping, safety countdown/confirmation/rollback, required checks and route identity, Angie access/error logs, search/filters/pagination/auto refresh, proxy links/availability, backend TLS verification/SNI persistence, locations, HTTP/DNS certificates, forced reissue/deduplication, PEM upload/validity dates, GeoIP sources/MMDB uploads, operation messages, ACL help, packaged RU/EN documentation, mobile/dark theme, Escape/focus; no JS/HTTP errors"
+            "Browser checks passed: active configuration files/selection/refresh/rollback/escaping, safety countdown/confirmation/rollback, required checks and route identity, Angie access/error logs, search/filters/pagination/auto refresh, proxy links/availability, backend TLS verification/SNI persistence, locations, HTTP/DNS certificates, forced reissue/deduplication, PEM upload/validity dates, GeoIP sources/MMDB uploads, IP access diagnostics/active snapshots/exact log evidence, operation messages, ACL help, packaged RU/EN documentation, mobile/dark theme, Escape/focus; no JS/HTTP errors"
         )
         browser.close()
 

@@ -33,6 +33,8 @@
 
 Подробный порядок установки, настройки, проверки, обновления и восстановления для всех вариантов: [инструкция по развёртыванию](docs/DEPLOYMENT.md).
 
+Обновление из текущего checkout: `sh scripts/update-existing.sh` для **B** (системный Angie), `sh scripts/update.sh` для A, `sh scripts/update-local.sh` для C. Добавьте `--ref main`, чтобы получить исходники после резервной копии; сначала задайте пароль архива. Все скрипты работают в sh/bash. [Параметры, порядок обновления и восстановление](docs/DEPLOYMENT.md#maintenance).
+
 Нужен обычный rootful Docker Engine и Compose v2 на Linux amd64/arm64. Порты 80, 81, 443, 8181 и 18081 должны быть свободны; для HTTP/3 нужен UDP/443. Angie использует host network.
 
 ```sh

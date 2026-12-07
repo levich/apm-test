@@ -134,18 +134,18 @@ APM не добавляет admin/status listeners и catch-all `default_server`
 
 ## Обновление, восстановление и отключение
 
-Обновляйте код агента и образ контейнеров до одной версии. `scripts/update.sh` предназначен для штатного Compose; здесь используйте явные команды. До первой копии задайте пароль командой `exec manager apm backup-password` с теми же Compose-флагами.
+Обновляйте код агента и образ контейнеров до одной версии. Для варианта B используйте `scripts/update-existing.sh` (POSIX sh, также совместим с bash). До первой копии задайте пароль архива:
 
 ```sh
-docker compose --env-file .env.existing -f compose.existing.yaml stop worker manager
-sudo systemctl stop apm-agent
-docker compose --env-file .env.existing -f compose.existing.yaml run --rm --no-deps manager backup
-# Обновите checkout только после успешной копии.
-uv sync --frozen --no-dev --no-editable
-docker compose --env-file .env.existing -f compose.existing.yaml build manager
-sudo systemctl start apm-agent
-docker compose --env-file .env.existing -f compose.existing.yaml up -d
+docker compose --env-file .env.existing -f compose.existing.yaml exec manager apm backup-password
+
+# Из текущих исходников:
+sh scripts/update-existing.sh
+# Или получить ветку/тег из origin после успешной копии (нужен чистый checkout):
+sh scripts/update-existing.sh --ref main
 ```
+
+Скрипт сохраняет установленный образ, останавливает manager/worker и хостовые агент/watchdog, делает копию старой версией, собирает контейнеры и переустанавливает пакет в `.venv`. Затем запускает оба systemd-сервиса и Compose, проверяет готовность панели и Unix-агента. Системный Angie продолжает работать. Нужны установленные `apm-agent.service` и `apm-safety-watchdog.service` с путями этого checkout; скрипт не заменяет ваши unit. Запускайте от владельца checkout: права для systemctl он получает через sudo. Подробности параметров, сохранённых тегов и ошибок — в [разделе обновления](DEPLOYMENT.md#maintenance).
 
 При restore остановите manager, worker, агент и сам Angie, чтобы current и PEM не менялись под работающим сервером. Выполните `run --rm --no-deps manager restore /srv/apm/exports/BACKUP_ID.apm` с теми же Compose-флагами. Restore удаляет активную ссылку `current`: перед запуском системного Angie создайте начальные включения из восстановленных данных. Из `/opt/apm`, с путями своей установки:
 

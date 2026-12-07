@@ -514,54 +514,61 @@ dc cp "manager:${apm_data_path}/exports/BACKUP_ID.apm" "$HOME/apm-backups/"
 
 ## 10. Обновление, восстановление и возврат версии
 
-### 10.1. Обновление A/C
+### 10.1. Скрипты обновления A/B/C
 
-Процедура предусматривает остановку сайтов на время обновления. До смены исходников или образов сделайте архив старой версией приложения. Сохраните также предыдущие образы, например под собственным тегом:
+Для всех трёх вариантов есть POSIX sh-скрипты; их можно запускать также через `bash`. Нужен Compose v2 с поддержкой YAML-тега `!reset`, который отключает сборку для команды резервного копирования. Запускайте скрипты от владельца checkout с доступом к Docker. Перед первым обновлением задайте пароль архива через `dc exec manager apm backup-password` с Compose-флагами своей установки.
+
+| Установка | Обновить из текущего checkout |
+|---|---|
+| B. Системный Angie | `sh scripts/update-existing.sh` |
+| A. Angie в Compose | `sh scripts/update.sh` |
+| C. Docker Desktop | `sh scripts/update-local.sh` |
+
+Общий вход: `sh scripts/update.sh --variant b` (допустимы `a`, `b`, `c`). Без параметров сохраняется прежнее поведение — вариант A. Скрипты сами переходят в каталог проекта. Если при установке задавали `COMPOSE_PROJECT_NAME` или `COMPOSE_PROFILES`, сохраните те же значения в окружении обновления.
+
+Чтобы после копии получить выбранную ветку или тег из `origin`, добавьте `--ref`. Нужен чистый checkout; переход выполняется только через fast-forward:
 
 ```sh
-docker tag apm-manager:dev apm-manager:before-update
-docker tag apm-angie:dev apm-angie:before-update
+# B: контейнеры APM и хостовый агент одной версии.
+sh scripts/update-existing.sh --ref main
 
-dc stop worker manager angie
-dc run --rm --no-deps manager backup
+# A и C с получением исходников:
+sh scripts/update.sh --ref main
+sh scripts/update-local.sh --ref main
 ```
 
-После успешной копии обновите исходники до выбранной версии, затем:
+Порядок работы: проверка установки и пароля копии, сохранение установленных образов под тегами `apm-manager:before-update-ДАТА-PID` и (для A/C) `apm-angie:before-update-ДАТА-PID`, остановка сервисов, зашифрованная копия **установленным образом**, затем получение исходников, сборка и запуск. Копия не скачивает и не собирает образы, не запускает зависимости. Если идёт пробное применение или восстановление, обновление останавливается до отключения агента и watchdog. Путь готового `.apm` и теги выводятся в терминал; скопируйте архив за пределы сервера по разделу 9.2.
+
+В A/C сайты останавливаются на время обновления. В C все операции сохраняют `compose.local.yaml` и существующий named volume. Для дополнительных профилей и собственной базы Angie:
 
 ```sh
-dc config --quiet
-dc build manager
-dc build angie
-dc up -d --no-build --wait --wait-timeout 120
+# Расширенный OSS: сначала manager, затем обычный apm-angie:dev, затем extended.
+sh scripts/update.sh --extended --ref main
+sh scripts/update-local.sh --extended
+
+# GoAccess с обычным bind mount данных варианта A:
+sh scripts/update.sh --analytics
+
+# Локальная база из исходника или совместимый лицензированный PRO-образ:
+sh scripts/update-local.sh --angie-image apm-angie-source:1.12.4
+# Для PRO в A можно также сохранить APM_ANGIE_IMAGE в .env.
 ```
 
-Если Angie собирался через локальную базу, вместо обычной команды используйте `dc build --build-arg ANGIE_IMAGE=apm-angie-source:1.12.4 angie` с базой, соответствующей новой версии исходников. После обновления проверьте ready, операции, HTTP/HTTPS и важные маршруты. Перед следующим обновлением назначайте новый тег сохранения, чтобы не затереть нужный предыдущий образ.
+`--extended` и `--analytics` можно совместить в A. Не используйте extended для сохранения PRO: он собирает бинарный файл из OSS-исходников. Штатный analytics не подходит к хранилищу B/C. Базовый образ должен соответствовать новой версии приложения; локальную базу подготовьте заранее по разделу 5.1.
 
-`scripts/update.sh` выполняет копию и сборку только для обычного Compose A. Он не получает исходники новой версии и не подходит для B/C. Для C всегда сохраняйте `compose.local.yaml` в командах, иначе изменятся сеть и хранилище.
+После запуска скрипт ждёт Compose (`--wait`) и проверяет `/health/ready` вместе с живым Unix-агентом. Тайм-аут задаётся через `--wait-timeout 180` (по умолчанию 120 секунд на каждый этап ожидания). Затем проверьте «Операции», HTTPS панели и важные маршруты. Эти команды обновляют APM; пакеты ОС и системного Angie обслуживаются отдельно.
+
+При ошибке копии получение исходников и сборка не начинаются. При последующей ошибке скрипт сообщает этап и оставляет сервисы для ручного восстановления; автоматического возврата БД нет. После исправления причины можно повторить запуск без `--ref`, если checkout уже обновлён. Для возврата версии используйте прежние исходники, сохранённый образ и соответствующую копию по разделам 10.3–10.4. Lock-каталог `.apm-update.lock` защищает от одновременного запуска; после аварийного завершения удаляйте его только убедившись, что прежний процесс закончен.
 
 ### 10.2. Обновление B
 
-Агент на хосте и контейнеры должны использовать одну версию исходников:
+Основная команда — `sh scripts/update-existing.sh`, эквивалент `sh scripts/update.sh --variant b`. Нужны `uv`, systemd и оба установленных unit: `apm-agent.service`, `apm-safety-watchdog.service`. При отсутствии watchdog сначала завершите его установку по разделу 4.3. Скрипт использует `.env.existing` и самостоятельный `compose.existing.yaml`.
 
-```sh
-docker tag apm-manager:dev apm-manager:before-update
-dc stop worker manager
-sudo systemctl stop apm-agent apm-safety-watchdog
-dc run --rm --no-deps manager backup
-```
+Скрипт останавливает manager/worker, затем агент/watchdog для офлайн-копии, собирает manager и переустанавливает хостовый пакет через `uv sync --frozen --no-dev --no-editable --reinstall-package angie-proxy-manager` в `.venv` checkout. После `systemctl daemon-reload` запускаются оба unit, проверяется каждый сервис и поднимается Compose. Для systemctl скрипт сам использует `sudo`; весь скрипт запускать через sudo не требуется.
 
-После успешной копии обновите исходники, затем:
+Проверьте, что `WorkingDirectory`, `EnvironmentFile` и `ExecStart` установленных unit соответствуют этому checkout, `.env.existing` и его `.venv`. Обновление не перезаписывает ваши unit и настройки Angie. Если новая версия меняет шаблоны unit, отдельно перенесите изменения в установленные файлы с учётом собственных путей до запуска обновления.
 
-```sh
-uv sync --frozen --no-dev --no-editable --reinstall-package angie-proxy-manager
-dc config --quiet
-dc build manager
-sudo systemctl restart apm-agent
-sudo systemctl enable --now apm-safety-watchdog
-dc up -d --no-build --wait --wait-timeout 120
-```
-
-Если меняли unit, перед стартом выполните `sudo systemctl daemon-reload`. Обычная остановка агента и APM-контейнеров не останавливает уже работающий системный Angie. Проверьте после обновления и APM-сайты, и прежние виртуальные хосты.
+Системный Angie продолжает обслуживать последнюю применённую конфигурацию во время обновления APM. Проверьте после обновления и APM-сайты, и прежние виртуальные хосты. Внешние конфигурации и сертификаты Angie по-прежнему сохраняются отдельно от архива APM.
 
 ### 10.3. Восстановление из архива
 
@@ -619,11 +626,13 @@ dc exec manager apm backup-password
 При остановленных сервисах верните прежний checkout и сохранённые теги:
 
 ```sh
-docker tag apm-manager:before-update apm-manager:dev
-docker tag apm-angie:before-update apm-angie:dev
+# Подставьте общий суффикс тегов, напечатанный скриптом обновления:
+apm_snapshot=20261207T120000Z-12345
+docker tag "apm-manager:before-update-$apm_snapshot" apm-manager:dev
+docker tag "apm-angie:before-update-$apm_snapshot" apm-angie:dev
 ```
 
-Вторая команда нужна только для A/C. В B также верните Python-окружение агента через `uv sync --frozen --no-dev --no-editable` из прежних исходников. Затем выполните restore старого архива по предыдущему подразделу и запускайте с `--no-build`, чтобы не заменить возвращённые образы новой сборкой.
+Вторая команда нужна только для A/C; для extended целевой тег — `apm-angie-extended:dev`. В B также верните Python-окружение агента через `uv sync --frozen --no-dev --no-editable --reinstall-package angie-proxy-manager` из прежних исходников. Затем выполните restore старого архива по предыдущему подразделу и запускайте с `--no-build`, чтобы не заменить возвращённые образы новой сборкой.
 
 <a id="optional"></a>
 

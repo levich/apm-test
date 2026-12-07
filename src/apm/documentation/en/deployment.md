@@ -47,6 +47,19 @@ docker compose --env-file .env.existing -f compose.existing.yaml exec manager ap
 
 manager serves UI/API, worker runs the queue and monitoring, agent validates/applies configuration, docker-gateway provides permitted read requests. Shared data contains SQLite, master.key, certificates, acme, revisions, current and logs. Back up the whole data directory with its master key, not just the database.
 
-Before an update create an encrypted backup, stop services, update sources/images, rebuild manager and Angie, and start them. Check health, generation and routes. Do not use down --volumes if data must be retained. Separately validate the production CPU architecture, directory permissions and required modules.
+Run the sh/bash update script for your deployment from the project checkout:
+
+```sh
+# B: existing system Angie, containers and host agent/watchdog
+sh scripts/update-existing.sh
+# A: Angie in Compose
+sh scripts/update.sh
+# C: local Docker Desktop, preserving the data volume
+sh scripts/update-local.sh
+```
+
+Before the first update, set the archive password with `apm backup-password` in the installed manager using your deployment's Compose flags. The script preserves installed images, stops services, creates an encrypted backup with the installed version, then builds and starts the new version. Add `--ref main` to fetch sources from origin after the backup (requires a clean checkout); otherwise it builds the current checkout. B reinstalls the host `.venv` package and starts both systemd services while system Angie keeps serving traffic. A/C support `--extended` and `--angie-image IMAGE`; A also supports `--analytics`. Retain the Compose project name and profiles used at installation.
+
+The script checks `/health/ready` and the Unix agent; then check Operations, generation and routes. A failed update can leave services stopped; returning to an older version requires the old sources/images and matching backup. Do not use down --volumes if data must be retained. Separately validate the production CPU architecture, directory permissions and required modules.
 
 [All environment settings](environment.md) · [CLI](cli.md) · [Backups](imports.md)

@@ -6,6 +6,8 @@ UI screenshots: [dashboard and mobile theme](dashboard.md), [host creation, SSL 
 
 ## Sections
 
+- [IP access diagnostics](diagnostics.md)
+
 - [Access lists](access-lists.md)
 - [API and computed status](api.md)
 - [Audit](audit.md)

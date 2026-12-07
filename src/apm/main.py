@@ -110,8 +110,10 @@ def create_app(config=None):
             yield session
 
     def current(request: Request, session=Depends(db)):
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
+        if (request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.url.path != "/api/v1/diagnostics/ip-access"):
             # Serialize read/check/write transactions, including domain ownership.
+            # The diagnostic POST is read-only and can wait on LAPI without holding a writer lock.
             session.execute(text("BEGIN IMMEDIATE"))
         token = request.cookies.get("apm_session", "")
         login = session.get(LoginSession, digest(token)) if token else None
@@ -369,6 +371,16 @@ def create_app(config=None):
         return state_get(
             session, "capabilities", {"available": False, "reason": "Worker has not contacted Angie"}
         )
+
+    from apm.diagnostics import AccessTest, diagnose, targets
+
+    @app.get("/api/v1/diagnostics/targets")
+    def diagnostic_targets(user=Depends(admin), session=Depends(db)):
+        return targets(session, config)
+
+    @app.post("/api/v1/diagnostics/ip-access")
+    def test_ip_access(data: AccessTest, user=Depends(admin), session=Depends(db)):
+        return diagnose(session, config, data)
 
     @app.get("/api/v1/schemas/{kind}")
     def schema(kind: str, user=Depends(current)):
@@ -865,9 +877,10 @@ def create_app(config=None):
             "metrics",
             "documentation",
             "configuration",
+            "diagnostics",
         ):
             raise HTTPException(404)
-        if page == "configuration":
+        if page in ("configuration", "diagnostics"):
             require_role(user, "admin")
         language = request.cookies.get("apm_language", user.language)
         documentation_context = {}

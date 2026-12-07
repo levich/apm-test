@@ -11,3 +11,4 @@ dist/
 test-results/
 build/cache/
 playwright-report/
+.apm-update.lock/
